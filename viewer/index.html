@@ -177,6 +177,7 @@
       <div class="segmented" role="group" aria-label="Modo do Modelo">
         <button id="btn-montado" class="active">Montado</button>
         <button id="btn-explodido">Vista Explodida</button>
+        <button id="btn-galao">Com Galão 20L</button>
       </div>
       <div class="segmented" role="group" aria-label="Vistas de Câmera">
         <button data-orbit="35deg 72deg 115%">Isométrica</button>
@@ -217,18 +218,20 @@
         <div class="spec-row"><span>Tampas (2×)</span><span>Ø300 × 3,0 mm</span></div>
         <div class="spec-row"><span>Velas (2×)</span><span>Ø58 × 115 mm</span></div>
         <div class="spec-row"><span>Haste roscada</span><span>Ø12 × 35 mm</span></div>
-        <div class="spec-row"><span>Furo balde sup.</span><span>Ø13 mm</span></div>
-        <div class="spec-row"><span>Furo tampa apoio</span><span>Ø20 mm</span></div>
+        <div class="spec-row"><span>Boia mecânica</span><span>Bloqueio de nível</span></div>
+        <div class="spec-row"><span>Furo balde / tampa</span><span>Ø13 mm / Ø20 mm</span></div>
         <div class="spec-row"><span>Torneira</span><span>Ø17 mm @ 38 mm</span></div>
       </div>
 
       <div class="card">
-        <h2>Exportações CAD (dist/)</h2>
+        <h2>Exportações e Gabaritos</h2>
         <div class="downloads">
+          <a href="../docs/gabaritos/gabarito_furacao_A4.pdf" download><span>📐 Gabarito Furação 1:1 (A4)</span><small>.pdf</small></a>
           <a href="../dist/filtro_montado.step" download><span>STEP (CAD B-Rep)</span><small>.step</small></a>
           <a href="../dist/filtro_montado.stl" download><span>STL (Impressão 3D)</span><small>.stl</small></a>
           <a href="../dist/filtro_montado.glb" download><span>GLB Montado</span><small>.glb</small></a>
           <a href="../dist/filtro_explodido.glb" download><span>GLB Explodido</span><small>.glb</small></a>
+          <a href="../dist/filtro_com_galao.glb" download><span>GLB Com Galão 20L</span><small>.glb</small></a>
         </div>
       </div>
     </aside>
@@ -238,17 +241,25 @@
     const viewer = document.getElementById('cad-viewer');
     const btnMontado = document.getElementById('btn-montado');
     const btnExplodido = document.getElementById('btn-explodido');
+    const btnGalao = document.getElementById('btn-galao');
     const btnRotate = document.getElementById('btn-rotate');
 
+    const MODELS = {
+      montado: '../dist/filtro_montado.glb',
+      explodido: '../dist/filtro_explodido.glb',
+      galao: '../dist/filtro_com_galao.glb',
+    };
+
     function setModel(mode) {
-      const isExplodido = mode === 'explodido';
-      viewer.src = isExplodido ? '../dist/filtro_explodido.glb' : '../dist/filtro_montado.glb';
-      btnMontado.classList.toggle('active', !isExplodido);
-      btnExplodido.classList.toggle('active', isExplodido);
+      viewer.src = MODELS[mode] || MODELS.montado;
+      btnMontado.classList.toggle('active', mode === 'montado');
+      btnExplodido.classList.toggle('active', mode === 'explodido');
+      btnGalao.classList.toggle('active', mode === 'galao');
     }
 
     btnMontado.addEventListener('click', () => setModel('montado'));
     btnExplodido.addEventListener('click', () => setModel('explodido'));
+    btnGalao.addEventListener('click', () => setModel('galao'));
 
     document.querySelectorAll('[data-orbit]').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -1,6 +1,19 @@
 # 💧 Sistema de Filtragem por Gravidade (Declorador DIY)
 
-Projeto aberto com **modelagem CAD paramétrica em `build123d`** de um purificador de água por gravidade com dois baldes alimentícios empilháveis, projetado para remoção de **excesso de cloro livre** e melhoria organoléptica (sabor e odor) sem energia elétrica ou pressão hidráulica.
+Projeto aberto com **modelagem CAD paramétrica em `build123d`**, **gabaritos de furação 1:1 para impressão A4**, **visualizador 3D online** e **pipeline automatizado via GitHub Actions** para um purificador de água por gravidade com dois baldes alimentícios empilháveis.
+
+---
+
+## 🌐 Visualizador 3D Interativo (`<model-viewer>`)
+
+Inspecione o modelo em 3D (órbita, zoom, auto-rotação e alternância entre **Montado**, **Vista Explodida** e **Com Galão 20L**):
+
+- **Online (GitHub Pages):** `https://andrelzinnn.github.io/filtro-gravidade-declorador/viewer/`
+- **Preview da Interface:**
+  ![Preview do Visualizador 3D](docs/renders/viewer_preview.png)
+
+> [!TIP]
+> Para ativar o link online no seu repositório: acesse **Settings → Pages → Source: GitHub Actions** (o workflow `.github/workflows/cad-pages.yml` faz o build do CAD e publica automaticamente a cada push na `main`).
 
 ---
 
@@ -10,13 +23,18 @@ Projeto aberto com **modelagem CAD paramétrica em `build123d`** de um purificad
 | :---: | :---: | :---: |
 | ![Vista Isométrica](docs/renders/vista_isometrica.png) | ![Corte Transversal](docs/renders/corte_transversal.png) | ![Vista Explodida](docs/renders/vista_explodida.png) |
 
-### 🔍 Visualizador Interativo 3D (`<model-viewer>`)
-Inspecione os arquivos `.glb` diretamente no navegador (órbita, zoom, auto-rotação e alternância entre **Montado** e **Vista Explodida**):
-- Abra [viewer/index.html](viewer/index.html) servindo o repositório via HTTP local:
-  ```bash
-  python3 -m http.server 8000
-  # Acesse: http://localhost:8000/viewer/
-  ```
+---
+
+## 🖨️ Gabaritos de Furação 1:1 (Folha A4)
+
+Arquivos vetoriais gerados diretamente a partir das medidas de `cad/config.py` em **escala real 1:1 (`mm`)**, com barra de aferição de `50 mm` para validar a escala da impressora:
+
+* **PDF pronto para impressão A4 (2 páginas):** [docs/gabaritos/gabarito_furacao_A4.pdf](docs/gabaritos/gabarito_furacao_A4.pdf)
+  * **Página 1:** Fundo do balde superior (`Ø260 mm`, 2 centros a `95 mm`, furos `Ø13 mm`).
+  * **Página 2:** Tampa de apoio intermediária (`Ø300 mm`, furos `Ø20 mm`) + gabarito recortável de altura da torneira (`Ø17 mm` a `38 mm` da base).
+* **Vetores editáveis (SVG):**
+  * [docs/gabaritos/gabarito_balde_superior.svg](docs/gabaritos/gabarito_balde_superior.svg)
+  * [docs/gabaritos/gabarito_tampa_apoio.svg](docs/gabaritos/gabarito_tampa_apoio.svg)
 
 ---
 
@@ -24,41 +42,40 @@ Inspecione os arquivos `.glb` diretamente no navegador (órbita, zoom, auto-rota
 
 ```text
 .
+├── .github/workflows/
+│   └── cad-pages.yml            # CI/CD: build CAD + renders + gabaritos + GitHub Pages
 ├── cad/
-│   ├── config.py              # Parâmetros e dimensões centrais em mm (Unit.MM)
-│   ├── filtro.py              # Modelagem B-Rep paramétrica (build123d) e exportação
-│   └── render.py              # Renderização headless das vistas técnicas PNG
+│   ├── config.py                # Parâmetros e dimensões centrais em mm (Unit.MM)
+│   ├── filtro.py                # Modelagem B-Rep (baldes, velas, boia, torneira e galão 20L)
+│   ├── render.py                # Renderização headless das vistas técnicas PNG
+│   └── gabarito.py              # Geração dos gabaritos 1:1 em PDF A4 e SVG
 ├── viewer/
-│   └── index.html             # Visualizador 3D com Google <model-viewer>
+│   └── index.html               # Visualizador 3D com Google <model-viewer> (3 modos)
 ├── dist/
-│   ├── filtro_montado.step    # CAD B-Rep padrão indústria (STEP)
-│   ├── filtro_montado.stl     # Malha para prototipagem / impressão 3D
-│   ├── filtro_montado.glb     # Montagem fechada com materiais (glTF binário)
-│   └── filtro_explodido.glb   # Vista explodida no eixo Z (glTF binário)
-├── docs/renders/
-│   ├── vista_isometrica.png
-│   ├── corte_transversal.png
-│   └── vista_explodida.png
+│   ├── filtro_montado.step      # CAD B-Rep padrão indústria (STEP)
+│   ├── filtro_montado.stl       # Malha para prototipagem / impressão 3D
+│   ├── filtro_montado.glb       # Montagem fechada com boia (glTF binário)
+│   ├── filtro_explodido.glb     # Vista explodida no eixo Z (glTF binário)
+│   └── filtro_com_galao.glb     # Torre completa com suporte fura-galão + garrafão 20L
+├── docs/
+│   ├── renders/                 # Vistas técnicas PNG e preview do visualizador
+│   └── gabaritos/               # Gabaritos de furação 1:1 (PDF A4 e SVG)
+├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## ⚙️ Como Reproduzir a Modelagem CAD
+## ⚙️ Como Reproduzir Localmente
 
 ```bash
-# 1. Criar e ativar o ambiente virtual isolado
 python3 -m venv .venv
 source .venv/bin/activate
+pip install -r requirements.txt
 
-# 2. Instalar dependências CAD e renderização headless
-pip install build123d trimesh pillow matplotlib numpy
-
-# 3. Gerar STEP, STL e GLB (montado e explodido) em dist/
-python cad/filtro.py
-
-# 4. Gerar vistas técnicas PNG em docs/renders/
-python cad/render.py
+python cad/filtro.py     # Gera STEP, STL e GLBs em dist/
+python cad/render.py     # Gera vistas técnicas PNG em docs/renders/
+python cad/gabarito.py   # Gera gabarito A4 1:1 (PDF/SVG) em docs/gabaritos/
 ```
 
 ---
@@ -69,9 +86,11 @@ python cad/render.py
 | :--- | :--- | :--- |
 | **Baldes Alimentícios (2×)** | Base `Ø260 mm`, Topo `Ø295 mm`, Altura `310 mm` | Parede `2,2 mm`, borda superior reforçada, `PP 5` ou `HDPE 2` virgem (BPA-free). |
 | **Tampa de Apoio (Intermediária)** | `Ø300 mm` × `3,0 mm` | Aba lateral de encaixe (`16 mm`) + furos passantes de `Ø20 mm` alinhados às velas. |
-| **Tampa Superior** | `Ø300 mm` × `3,0 mm` | Vedação superior contra poeira e incidência de luz solar direta. |
-| **Velas Tripla Ação (`NUM_VELAS = 2`)** | Cerâmica `Ø58 mm` × `115 mm` | Base plástica + arruelas de silicone + haste roscada `Ø12 mm` × `35 mm` passando pelos furos de `Ø13 mm` (fundo superior) e `Ø20 mm` (tampa de apoio). |
-| **Torneira Plástica** | Furo `Ø17 mm` a `38 mm` da base | Flange externo, dupla arruela de silicone, porca sextavada interna, corpo grafite e alavanca superior azul. |
+| **Tampa Superior** | `Ø300 mm` × `3,0 mm` | Vedação superior (ou com furo central para o suporte fura-galão 20L). |
+| **Velas Tripla Ação (`NUM_VELAS = 2`)** | Cerâmica `Ø58 mm` × `115 mm` | Base plástica + dupla arruela de silicone + haste roscada `Ø12 mm` × `35 mm` (`95 mm` entre centros). |
+| **Boia Mecânica de Nível** | Flutuador `Ø36 × 38 mm`, braço `42 mm` | Acoplada à ponta da haste da vela para bloqueio automático contra transbordamento. |
+| **Suporte + Garrafão 20L *(Opcional)*** | Suporte `Ø210/175 × 58 mm` + Galão `Ø270 mm` | Pino fura-galão central; exige tampa superior e intermediária rígidas (~40 kg de carga). |
+| **Torneira Plástica** | Furo `Ø17 mm` a `38 mm` da base | Flange externo, dupla arruela de silicone, porca sextavada interna, corpo grafite e alavanca azul. |
 
 ---
 

@@ -1,6 +1,7 @@
 """
 Parâmetros centrais de engenharia (em milímetros) para o Purificador de Água
-por Gravidade com dois baldes alimentícios empilháveis.
+por Gravidade com dois baldes alimentícios empilháveis, boia mecânica e
+suporte fura-galão 20L opcional.
 """
 
 from __future__ import annotations
@@ -47,6 +48,32 @@ class CandleParams:
 
 
 @dataclass(frozen=True)
+class FloatValveParams:
+    incluir_padrao: bool = True       # Inclui boia mecânica acoplada na saída da vela
+    acoplador_diam: float = 18.0      # Luva rosqueada na ponta da haste da vela (mm)
+    acoplador_altura: float = 22.0
+    braco_comprimento: float = 42.0   # Braço articulado lateral até o flutuador (mm)
+    braco_diam: float = 6.0
+    flutuador_diam: float = 36.0      # Cilindro flutuador de bloqueio de nível (mm)
+    flutuador_altura: float = 38.0
+
+
+@dataclass(frozen=True)
+class JugStandParams:
+    suporte_diam_base: float = 210.0  # Base plástica do suporte fura-galão (mm)
+    suporte_diam_topo: float = 175.0
+    suporte_altura: float = 58.0
+    suporte_espessura: float = 3.5
+    pino_diam_base: float = 18.0      # Pino interno fura-galão (mm)
+    pino_altura: float = 42.0
+    galao_diam: float = 270.0         # Garrafão comercial de 20L (mm)
+    galao_altura_corpo: float = 260.0
+    galao_altura_ombro: float = 75.0
+    galao_pescoco_diam: float = 56.0
+    galao_pescoco_altura: float = 48.0
+
+
+@dataclass(frozen=True)
 class TapParams:
     altura_da_base: float = 38.0      # Altura do centro do furo em relação à base (mm)
     furo_diam: float = 17.0           # Diâmetro do furo na parede do balde inferior (mm)
@@ -75,6 +102,7 @@ class ExplodeParams:
     balde_sup_dz: float = 210.0
     velas_dz: float = 590.0
     tampa_sup_dz: float = 490.0
+    boia_dz: float = 55.0
     torneira_dx: float = 65.0
 
 
@@ -82,10 +110,11 @@ class ExplodeParams:
 BALDE = BucketParams()
 TAMPA = LidParams()
 VELA = CandleParams()
+BOIA = FloatValveParams()
+GALAO = JugStandParams()
 TORNEIRA = TapParams()
 EXPLODE = ExplodeParams()
 
-# Configuração rápida de quantidade de velas
 NUM_VELAS = VELA.num_velas
 
 # Cores RGBA (0.0 a 1.0) para diferenciação de materiais no CAD / GLB
@@ -95,6 +124,11 @@ CORES = {
     "vela_ceramica": (0.98, 0.97, 0.93, 1.00),      # Cerâmica microporosa off-white
     "vela_base_elast": (0.24, 0.27, 0.31, 1.00),    # Base plástica / arruela cinza escuro
     "vela_haste": (0.82, 0.85, 0.88, 1.00),         # Haste roscada plástica clara
+    "boia_corpo": (0.92, 0.94, 0.96, 1.00),         # Corpo/braço da boia PP branco
+    "boia_flutuador": (0.04, 0.62, 0.92, 1.00),     # Flutuador azul ciano
+    "suporte_galao": (0.88, 0.91, 0.95, 1.00),      # Suporte de mesa branco-gelo
+    "pino_fura_galao": (0.35, 0.40, 0.48, 1.00),    # Pino fura-galão cinza
+    "galao_pet": (0.22, 0.68, 0.96, 0.45),          # Garrafão 20L azul translúcido
     "torneira_corpo": (0.18, 0.22, 0.28, 1.00),     # Corpo da torneira grafite
     "torneira_alavanca": (0.04, 0.52, 0.85, 1.00),  # Alavanca superior azul
     "silicone": (0.28, 0.32, 0.38, 1.00),           # Arruelas de vedação cinza escuro

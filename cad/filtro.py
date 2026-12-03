@@ -1,12 +1,13 @@
 """
 Modelagem CAD paramétrica em build123d do Purificador de Água por Gravidade
-com dois baldes alimentícios empilháveis.
+com dois baldes alimentícios empilháveis, boia mecânica e suporte fura-galão 20L.
 
 Gera os artefatos de engenharia em `dist/`:
   - filtro_montado.step
   - filtro_montado.stl
   - filtro_montado.glb
   - filtro_explodido.glb
+  - filtro_com_galao.glb
 """
 
 from __future__ import annotations
@@ -42,15 +43,16 @@ from build123d import (
     revolve,
 )
 
-# Garante importação local independente do diretório de execução
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from cad.config import (
     BALDE,
+    BOIA,
     CORES,
     EXPLODE,
+    GALAO,
     NUM_VELAS,
     TAMPA,
     TORNEIRA,
@@ -74,7 +76,6 @@ def _build_balde_base() -> Part:
     h = BALDE.altura
     t = BALDE.espessura_parede
 
-    # Anéis estruturais abaixo da borda superior
     h_borda = BALDE.borda_altura
     s_borda = BALDE.borda_salto_radial
     h_anel = BALDE.anel_reforco_alt
@@ -89,7 +90,6 @@ def _build_balde_base() -> Part:
     def r_ext(z: float) -> float:
         return r_base + (z / h) * (r_topo - r_base)
 
-    # Perfil fechado no plano XZ (X >= 0) para revolução em torno do eixo Z
     pts = [
         (0.0, 0.0),
         (r_base, 0.0),
@@ -153,14 +153,18 @@ def build_balde_superior(num_velas: int = NUM_VELAS) -> Part:
     return part
 
 
-def build_tampa(com_furos_velas: bool = False, num_velas: int = NUM_VELAS, label: str = "Tampa") -> Part:
+def build_tampa(
+    com_furos_velas: bool = False,
+    com_furo_central_galao: bool = False,
+    num_velas: int = NUM_VELAS,
+    label: str = "Tampa",
+) -> Part:
     """Tampa com diâmetro externo de 300 mm, espessura de 3 mm e aba lateral de encaixe."""
     r_ext = TAMPA.diam_externo / 2.0
     r_aba_int = r_ext - TAMPA.aba_espessura
     t = TAMPA.espessura
     h_aba = TAMPA.aba_altura
 
-    # Z=0 corresponde à face inferior do tampo (que apoia no topo do balde)
     pts = [
         (0.0, 0.0),
         (r_aba_int, 0.0),
@@ -183,6 +187,10 @@ def build_tampa(com_furos_velas: bool = False, num_velas: int = NUM_VELAS, label
                 with Locations((x_pos, 0.0, t / 2.0)):
                     Cylinder(radius=r_furo, height=t + 10.0, mode=Mode.SUBTRACT)
 
+        if com_furo_central_galao:
+            with Locations((0.0, 0.0, t / 2.0)):
+                Cylinder(radius=32.0, height=t + 10.0, mode=Mode.SUBTRACT)
+
     part = bp.part
     part.label = label
     part.color = _color("tampa_plastico")
@@ -190,12 +198,7 @@ def build_tampa(com_furos_velas: bool = False, num_velas: int = NUM_VELAS, label
 
 
 def build_vela_components(idx: int, x_pos: float, z_piso_interno: float) -> list[Part]:
-    """
-    Constrói uma vela filtrante tripla ação composta por peças coloridas distintas:
-      1. Corpo cilíndrico cerâmico (Ø 58 mm × 115 mm) com topo arredondado
-      2. Base plástica + arruelas de silicone (interna e externa) + porca de fixação
-      3. Haste roscada inferior (Ø 12 mm × 35 mm) atravessando fundo e tampa de apoio
-    """
+    """Constrói uma vela filtrante tripla ação com corpo cerâmico, vedação e haste roscada."""
     parts: list[Part] = []
 
     z_arr_int = z_piso_interno
@@ -206,7 +209,6 @@ def build_vela_components(idx: int, x_pos: float, z_piso_interno: float) -> list
     with BuildPart() as bp_cer:
         with Locations((x_pos, 0.0, z_ceramica + VELA.altura_ceramica / 2.0)):
             Cylinder(radius=VELA.diam_ceramica / 2.0, height=VELA.altura_ceramica)
-        # Arredondamento superior típico da vela cerâmica
         topo_edges = bp_cer.edges().sort_by(Axis.Z)[-1]
         fillet(topo_edges, radius=10.0)
     cer = bp_cer.part
@@ -214,25 +216,20 @@ def build_vela_components(idx: int, x_pos: float, z_piso_interno: float) -> list
     cer.color = _color("vela_ceramica")
     parts.append(cer)
 
-    # 2. Base plástica + arruela interna + arruela externa + porca sextavada
+    # 2. Base plástica + arruelas de silicone (interna/externa) + porca sextavada
     z_fundo_ext = z_piso_interno - BALDE.espessura_parede
     with BuildPart() as bp_base:
-        # Colarinho/base plástica
         with Locations((x_pos, 0.0, z_base_pl + VELA.altura_base_plastica / 2.0)):
             Cylinder(radius=VELA.diam_base_plastica / 2.0, height=VELA.altura_base_plastica)
-        # Arruela de silicone interna (acima do fundo do balde superior)
         with Locations((x_pos, 0.0, z_arr_int + VELA.espessura_arruela / 2.0)):
             Cylinder(radius=VELA.diam_arruela / 2.0, height=VELA.espessura_arruela)
-        # Arruela de silicone externa (abaixo do fundo do balde superior)
         with Locations((x_pos, 0.0, z_fundo_ext - VELA.espessura_arruela / 2.0)):
             Cylinder(radius=VELA.diam_arruela / 2.0, height=VELA.espessura_arruela)
-        # Porca plástica sextavada abaixo da arruela externa
         z_porca_topo = z_fundo_ext - VELA.espessura_arruela
         with BuildSketch(Plane.XY.offset(z_porca_topo - VELA.porca_altura)):
             with Locations((x_pos, 0.0)):
                 RegularPolygon(radius=VELA.porca_diam_ext / 2.0, side_count=6)
         extrude(amount=VELA.porca_altura)
-        # Furo interno passante na porca/arruelas para encaixe limpo na haste
         with Locations((x_pos, 0.0, z_fundo_ext)):
             Cylinder(radius=(VELA.diam_haste / 2.0) - 0.1, height=40.0, mode=Mode.SUBTRACT)
 
@@ -245,7 +242,6 @@ def build_vela_components(idx: int, x_pos: float, z_piso_interno: float) -> list
     with BuildPart() as bp_haste:
         with Locations((x_pos, 0.0, z_base_pl - VELA.comprimento_haste / 2.0)):
             Cylinder(radius=VELA.diam_haste / 2.0, height=VELA.comprimento_haste)
-        # Canal interno de saída de água (Ø 6 mm)
         with Locations((x_pos, 0.0, z_base_pl - VELA.comprimento_haste / 2.0)):
             Cylinder(radius=3.0, height=VELA.comprimento_haste + 2.0, mode=Mode.SUBTRACT)
 
@@ -257,33 +253,164 @@ def build_vela_components(idx: int, x_pos: float, z_piso_interno: float) -> list
     return parts
 
 
+def build_boia_components(x_pos: float, z_ponta_haste: float) -> list[Part]:
+    """Constrói a boia mecânica de nível acoplada na extremidade inferior da vela."""
+    parts: list[Part] = []
+
+    z_acop_centro = z_ponta_haste - BOIA.acoplador_altura / 2.0 + 4.0
+    z_braco = z_ponta_haste - BOIA.acoplador_altura + 6.0
+    x_flut = x_pos + BOIA.braco_comprimento
+    z_flut_centro = z_braco - BOIA.flutuador_altura / 2.0 + 6.0
+
+    # 1. Acoplador + braço articulado
+    with BuildPart() as bp_corpo:
+        with Locations((x_pos, 0.0, z_acop_centro)):
+            Cylinder(radius=BOIA.acoplador_diam / 2.0, height=BOIA.acoplador_altura)
+        with Locations(Location((x_pos + BOIA.braco_comprimento / 2.0, 0.0, z_braco), (0, 90, 0))):
+            Cylinder(radius=BOIA.braco_diam / 2.0, height=BOIA.braco_comprimento)
+    corpo = bp_corpo.part
+    corpo.label = "Boia_Mecanica_Corpo"
+    corpo.color = _color("boia_corpo")
+    parts.append(corpo)
+
+    # 2. Flutuador cilíndrico azul
+    with BuildPart() as bp_flut:
+        with Locations((x_flut, 0.0, z_flut_centro)):
+            Cylinder(radius=BOIA.flutuador_diam / 2.0, height=BOIA.flutuador_altura)
+        fillet(bp_flut.edges(), radius=4.0)
+    flut = bp_flut.part
+    flut.label = "Boia_Mecanica_Flutuador"
+    flut.color = _color("boia_flutuador")
+    parts.append(flut)
+
+    return parts
+
+
+def build_galao_components(z_topo_tampa_sup: float) -> list[Part]:
+    """Constrói o suporte plástico de mesa com pino fura-galão + garrafão 20L invertido."""
+    parts: list[Part] = []
+
+    # 1. Suporte cônico oco de apoio
+    r_sb = GALAO.suporte_diam_base / 2.0
+    r_st = GALAO.suporte_diam_topo / 2.0
+    h_s = GALAO.suporte_altura
+    t_s = GALAO.suporte_espessura
+    pts_sup = [
+        (r_sb - t_s, 0.0),
+        (r_sb, 0.0),
+        (r_st, h_s),
+        (r_st - t_s, h_s),
+        (r_st - t_s, h_s - 10.0),
+        (36.0, 14.0),
+        (36.0, 0.0),
+        (36.0 + t_s, 0.0),
+        (36.0 + t_s, 12.0),
+        (r_sb - t_s, 0.0),
+    ]
+    # Perfil simples e robusto de revolução para o suporte
+    pts_sup_clean = [
+        (34.0, 0.0),
+        (r_sb, 0.0),
+        (r_st, h_s),
+        (r_st - t_s, h_s),
+        (r_sb - t_s, t_s),
+        (34.0, t_s),
+    ]
+    with BuildPart() as bp_sup:
+        with BuildSketch(Plane.XZ):
+            with BuildLine():
+                Polyline(*pts_sup_clean, close=True)
+            make_face()
+        revolve(axis=Axis.Z)
+    suporte = bp_sup.part.moved(Location((0.0, 0.0, z_topo_tampa_sup)))
+    suporte.label = "Suporte_Galao_20L"
+    suporte.color = _color("suporte_galao")
+    parts.append(suporte)
+
+    # 2. Pino fura-galão central
+    pts_pino = [
+        (0.0, 0.0),
+        (36.0, 0.0),
+        (36.0, 4.0),
+        (GALAO.pino_diam_base / 2.0, 4.0),
+        (3.0, GALAO.pino_altura),
+        (0.0, GALAO.pino_altura),
+    ]
+    with BuildPart() as bp_pino:
+        with BuildSketch(Plane.XZ):
+            with BuildLine():
+                Polyline(*pts_pino, close=True)
+            make_face()
+        revolve(axis=Axis.Z)
+    pino = bp_pino.part.moved(Location((0.0, 0.0, z_topo_tampa_sup)))
+    pino.label = "Pino_Fura_Galao"
+    pino.color = _color("pino_fura_galao")
+    parts.append(pino)
+
+    # 3. Garrafão 20L invertido (pescoço + ombro + corpo nervurado)
+    r_g = GALAO.galao_diam / 2.0
+    r_p = GALAO.galao_pescoco_diam / 2.0
+    z0 = 16.0
+    z1 = z0 + GALAO.galao_pescoco_altura
+    z2 = z1 + GALAO.galao_altura_ombro
+    z3 = z2 + GALAO.galao_altura_corpo
+    t_g = 2.5
+
+    pts_galao = [
+        (r_p - t_g, z0),
+        (r_p, z0),
+        (r_p, z1),
+        (r_g, z2),
+        (r_g, z2 + 75.0),
+        (r_g - 4.0, z2 + 85.0),
+        (r_g, z2 + 95.0),
+        (r_g, z2 + 165.0),
+        (r_g - 4.0, z2 + 175.0),
+        (r_g, z2 + 185.0),
+        (r_g, z3),
+        (0.0, z3),
+        (0.0, z3 - t_g),
+        (r_g - t_g, z3 - t_g),
+        (r_g - t_g, z2 + 185.0),
+        (r_g - 4.0 - t_g, z2 + 175.0),
+        (r_g - t_g, z2 + 165.0),
+        (r_g - t_g, z2 + 95.0),
+        (r_g - 4.0 - t_g, z2 + 85.0),
+        (r_g - t_g, z2 + 75.0),
+        (r_g - t_g, z2),
+        (r_p - t_g, z1),
+    ]
+    with BuildPart() as bp_galao:
+        with BuildSketch(Plane.XZ):
+            with BuildLine():
+                Polyline(*pts_galao, close=True)
+            make_face()
+        revolve(axis=Axis.Z)
+    galao = bp_galao.part.moved(Location((0.0, 0.0, z_topo_tampa_sup)))
+    galao.label = "Garrafao_20L"
+    galao.color = _color("galao_pet")
+    parts.append(galao)
+
+    return parts
+
+
 def build_torneira_components(dx_extra: float = 0.0) -> list[Part]:
-    """
-    Constrói a torneira plástica posicionada a 38 mm da base do balde inferior:
-      1. Arruelas de silicone (interna/externa) + porca interna
-      2. Corpo grafite (flange, rosca, corpo cilíndrico, bico e castelo)
-      3. Alavanca superior azul de acionamento
-    """
+    """Constrói a torneira plástica posicionada a 38 mm da base do balde inferior."""
     parts: list[Part] = []
     z = TORNEIRA.altura_da_base
     r_ext = raio_externo_balde(z) + dx_extra
     r_int = r_ext - BALDE.espessura_parede
 
-    # 1. Arruelas de silicone + porca interna
     with BuildPart() as bp_sil:
-        # Arruela externa
         with Locations(Location((r_ext + TORNEIRA.arruela_espessura / 2.0, 0.0, z), (0, 90, 0))):
             Cylinder(radius=TORNEIRA.arruela_diam / 2.0, height=TORNEIRA.arruela_espessura)
-        # Arruela interna
         with Locations(Location((r_int - TORNEIRA.arruela_espessura / 2.0, 0.0, z), (0, 90, 0))):
             Cylinder(radius=TORNEIRA.arruela_diam / 2.0, height=TORNEIRA.arruela_espessura)
-        # Porca sextavada interna
         x_porca = r_int - TORNEIRA.arruela_espessura - TORNEIRA.porca_espessura
         with BuildSketch(Plane.YZ.offset(x_porca)):
             with Locations((0.0, z)):
                 RegularPolygon(radius=TORNEIRA.porca_diam / 2.0, side_count=6)
         extrude(amount=TORNEIRA.porca_espessura)
-        # Furo central para passagem da rosca
         with Locations(Location((r_ext, 0.0, z), (0, 90, 0))):
             Cylinder(radius=(TORNEIRA.rosca_diam / 2.0) - 0.1, height=45.0, mode=Mode.SUBTRACT)
 
@@ -292,26 +419,20 @@ def build_torneira_components(dx_extra: float = 0.0) -> list[Part]:
     sil.color = _color("silicone")
     parts.append(sil)
 
-    # 2. Corpo grafite (rosca + flange + corpo + bico + castelo)
     x_flange_ini = r_ext + TORNEIRA.arruela_espessura
     x_corpo_fim = x_flange_ini + TORNEIRA.flange_espessura + TORNEIRA.corpo_comprimento
     x_bico = x_corpo_fim - 10.0
     x_castelo = x_flange_ini + TORNEIRA.flange_espessura + 24.0
 
     with BuildPart() as bp_corpo:
-        # Rosca interna atravessando a parede
         with Locations(Location((r_ext - TORNEIRA.rosca_comprimento / 2.0 + 4.0, 0.0, z), (0, 90, 0))):
             Cylinder(radius=TORNEIRA.rosca_diam / 2.0, height=TORNEIRA.rosca_comprimento + 8.0)
-        # Flange externo
         with Locations(Location((x_flange_ini + TORNEIRA.flange_espessura / 2.0, 0.0, z), (0, 90, 0))):
             Cylinder(radius=TORNEIRA.flange_diam / 2.0, height=TORNEIRA.flange_espessura)
-        # Corpo cilíndrico principal
         with Locations(Location((x_flange_ini + TORNEIRA.flange_espessura + TORNEIRA.corpo_comprimento / 2.0, 0.0, z), (0, 90, 0))):
             Cylinder(radius=TORNEIRA.corpo_diam / 2.0, height=TORNEIRA.corpo_comprimento)
-        # Bico de saída vertical para baixo
         with Locations((x_bico, 0.0, z - TORNEIRA.bico_comprimento / 2.0)):
             Cylinder(radius=TORNEIRA.bico_diam / 2.0, height=TORNEIRA.bico_comprimento)
-        # Castelo superior da válvula
         with Locations((x_castelo, 0.0, z + TORNEIRA.castelo_altura / 2.0)):
             Cylinder(radius=TORNEIRA.castelo_diam / 2.0, height=TORNEIRA.castelo_altura)
 
@@ -320,13 +441,10 @@ def build_torneira_components(dx_extra: float = 0.0) -> list[Part]:
     corpo.color = _color("torneira_corpo")
     parts.append(corpo)
 
-    # 3. Alavanca superior azul
     z_alav = z + TORNEIRA.castelo_altura + TORNEIRA.alavanca_espessura / 2.0
     with BuildPart() as bp_alav:
-        # Haste central de pivô
         with Locations((x_castelo, 0.0, z + TORNEIRA.castelo_altura)):
             Cylinder(radius=6.0, height=8.0)
-        # Alavanca ergonômica projetada para frente
         with Locations((x_castelo + TORNEIRA.alavanca_comprimento / 2.0 - 6.0, 0.0, z_alav)):
             Box(TORNEIRA.alavanca_comprimento, TORNEIRA.alavanca_largura, TORNEIRA.alavanca_espessura)
 
@@ -338,15 +456,20 @@ def build_torneira_components(dx_extra: float = 0.0) -> list[Part]:
     return parts
 
 
-def build_assembly(exploded: bool = False, num_velas: int = NUM_VELAS) -> Compound:
-    """Constrói a montagem completa (fechada ou explodida no eixo Z)."""
+def build_assembly(
+    exploded: bool = False,
+    num_velas: int = NUM_VELAS,
+    com_boia: bool = BOIA.incluir_padrao,
+    com_galao: bool = False,
+) -> Compound:
+    """Constrói a montagem completa (fechada, explodida ou completa com galão 20L)."""
     dz_tampa_apoio = EXPLODE.tampa_apoio_dz if exploded else 0.0
     dz_balde_sup = EXPLODE.balde_sup_dz if exploded else 0.0
     dz_velas = EXPLODE.velas_dz if exploded else 0.0
     dz_tampa_sup = EXPLODE.tampa_sup_dz if exploded else 0.0
+    dz_boia = EXPLODE.boia_dz if exploded else 0.0
     dx_torneira = EXPLODE.torneira_dx if exploded else 0.0
 
-    # Cotas Z nominais da montagem fechada
     z_balde_inf = 0.0
     z_tampa_apoio = BALDE.altura + dz_tampa_apoio
     z_balde_sup = BALDE.altura + TAMPA.espessura + dz_balde_sup
@@ -355,30 +478,46 @@ def build_assembly(exploded: bool = False, num_velas: int = NUM_VELAS) -> Compou
 
     children: list[Part] = []
 
-    # 1. Balde inferior
-    b_inf = build_balde_inferior()
-    children.append(b_inf.moved(Location((0.0, 0.0, z_balde_inf))))
-
-    # 2. Torneira plástica
+    # 1. Balde inferior + Torneira
+    children.append(build_balde_inferior().moved(Location((0.0, 0.0, z_balde_inf))))
     children.extend(build_torneira_components(dx_extra=dx_torneira))
 
-    # 3. Tampa de apoio intermediária (com furos de 20 mm)
+    # 2. Tampa de apoio intermediária (furos 20 mm)
     t_apoio = build_tampa(com_furos_velas=True, num_velas=num_velas, label="Tampa_Apoio_Intermediaria")
     children.append(t_apoio.moved(Location((0.0, 0.0, z_tampa_apoio))))
 
-    # 4. Balde superior (com furos de 13 mm)
-    b_sup = build_balde_superior(num_velas=num_velas)
-    children.append(b_sup.moved(Location((0.0, 0.0, z_balde_sup))))
+    # 3. Balde superior (furos 13 mm)
+    children.append(build_balde_superior(num_velas=num_velas).moved(Location((0.0, 0.0, z_balde_sup))))
 
-    # 5. Velas filtrantes tripla ação
-    for i, x_pos in enumerate(posicoes_velas_x(num_velas), start=1):
+    # 4. Velas filtrantes + Boia mecânica opcional
+    xs = posicoes_velas_x(num_velas)
+    for i, x_pos in enumerate(xs, start=1):
         children.extend(build_vela_components(idx=i, x_pos=x_pos, z_piso_interno=z_piso_velas))
 
-    # 6. Tampa superior
-    t_sup = build_tampa(com_furos_velas=False, label="Tampa_Superior")
+    if com_boia and xs:
+        z_ponta_haste_nom = (
+            BALDE.altura + TAMPA.espessura + BALDE.espessura_parede + VELA.espessura_arruela
+            - VELA.comprimento_haste
+        )
+        children.extend(build_boia_components(x_pos=xs[0], z_ponta_haste=z_ponta_haste_nom + dz_boia))
+
+    # 5. Tampa superior (+ suporte fura-galão + garrafão 20L opcional)
+    t_sup = build_tampa(
+        com_furos_velas=False,
+        com_furo_central_galao=com_galao,
+        label="Tampa_Superior",
+    )
     children.append(t_sup.moved(Location((0.0, 0.0, z_tampa_sup))))
 
-    label = "Filtro_Gravidade_Explodido" if exploded else "Filtro_Gravidade_Montado"
+    if com_galao:
+        children.extend(build_galao_components(z_topo_tampa_sup=z_tampa_sup + TAMPA.espessura))
+
+    if com_galao:
+        label = "Filtro_Gravidade_Com_Galao_20L"
+    elif exploded:
+        label = "Filtro_Gravidade_Explodido"
+    else:
+        label = "Filtro_Gravidade_Montado"
     return Compound(label=label, children=children)
 
 
@@ -395,32 +534,31 @@ def validar_topologia(assembly: Compound) -> None:
 def main() -> None:
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
-    print("Construindo montagem fechada (mm)...")
-    montado = build_assembly(exploded=False, num_velas=NUM_VELAS)
+    print("Construindo montagem fechada com boia (mm)...")
+    montado = build_assembly(exploded=False, num_velas=NUM_VELAS, com_boia=True, com_galao=False)
     validar_topologia(montado)
 
     print("Construindo montagem explodida (eixo Z)...")
-    explodido = build_assembly(exploded=True, num_velas=NUM_VELAS)
+    explodido = build_assembly(exploded=True, num_velas=NUM_VELAS, com_boia=True, com_galao=False)
     validar_topologia(explodido)
+
+    print("Construindo montagem completa com suporte + garrafão 20L...")
+    com_galao = build_assembly(exploded=False, num_velas=NUM_VELAS, com_boia=True, com_galao=True)
+    validar_topologia(com_galao)
 
     step_path = DIST_DIR / "filtro_montado.step"
     stl_path = DIST_DIR / "filtro_montado.stl"
     glb_montado_path = DIST_DIR / "filtro_montado.glb"
     glb_explodido_path = DIST_DIR / "filtro_explodido.glb"
+    glb_galao_path = DIST_DIR / "filtro_com_galao.glb"
 
-    print(f"Exportando {step_path.name}...")
     export_step(montado, str(step_path))
-
-    print(f"Exportando {stl_path.name}...")
     export_stl(montado, str(stl_path), tolerance=0.1, angular_tolerance=0.2)
-
-    print(f"Exportando {glb_montado_path.name}...")
     export_gltf(montado, str(glb_montado_path), unit=Unit.MM, binary=True, linear_deflection=0.15, angular_deflection=0.2)
-
-    print(f"Exportando {glb_explodido_path.name}...")
     export_gltf(explodido, str(glb_explodido_path), unit=Unit.MM, binary=True, linear_deflection=0.15, angular_deflection=0.2)
+    export_gltf(com_galao, str(glb_galao_path), unit=Unit.MM, binary=True, linear_deflection=0.18, angular_deflection=0.22)
 
-    for p in (step_path, stl_path, glb_montado_path, glb_explodido_path):
+    for p in (step_path, stl_path, glb_montado_path, glb_explodido_path, glb_galao_path):
         size_kb = os.path.getsize(p) / 1024.0
         print(f"  -> {p.relative_to(ROOT_DIR)} ({size_kb:.1f} KB)")
 
